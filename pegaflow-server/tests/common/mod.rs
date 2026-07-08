@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 use cudarc::driver::CudaContext;
 use cudarc::driver::sys;
 use pegaflow_core::sync_state::{LOAD_STATE_ERROR, LOAD_STATE_SUCCESS};
-use pegaflow_core::{LoadState, PegaEngine, PrefetchStatus, StorageConfig, TransferMode};
+use pegaflow_core::{
+    LoadState, MemoryMode, PegaEngine, PrefetchStatus, StorageConfig, TransferMode,
+};
 use pegaflow_server::proto::engine::engine_client::EngineClient;
 use pegaflow_server::proto::engine::engine_server::EngineServer;
 use pegaflow_server::proto::engine::{
@@ -489,7 +491,7 @@ async fn wait_for_load(load_state: &LoadState) {
 fn test_engine() -> PegaEngine {
     PegaEngine::new_with_config(
         16 << 20,
-        false,
+        MemoryMode::Auto,
         StorageConfig {
             enable_lfu_admission: false,
             ..StorageConfig::default()

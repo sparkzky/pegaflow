@@ -306,13 +306,13 @@ class PegaFlowServer:
         pool_size: str = "30gb",
         log_level: str | None = None,
         cargo_features: list[str] | None = None,
-        use_hugepages: bool = False,
+        memory_mode: str = "auto",
     ):
         self.grpc_port = find_available_port()
         self.http_port = find_available_port()
         self.pool_size = pool_size
         self.log_level = log_level
-        self.use_hugepages = use_hugepages
+        self.memory_mode = memory_mode
         self.cargo_features = (
             cargo_features if cargo_features is not None else _detect_pegaflow_cargo_features()
         )
@@ -349,8 +349,8 @@ class PegaFlowServer:
                 "--enable-prometheus",
             ]
         )
-        if self.use_hugepages:
-            cmd.append("--use-hugepages")
+        if self.memory_mode != "auto":
+            cmd.extend(["--memory-mode", self.memory_mode])
         if self.log_level is not None:
             cmd.extend(["--log-level", self.log_level])
 

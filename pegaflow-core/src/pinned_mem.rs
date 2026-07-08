@@ -99,7 +99,7 @@ impl std::error::Error for PinnedMemError {}
 
 /// Allocation strategy for pinned memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum AllocStrategy {
+pub enum AllocStrategy {
     /// `mmap` + parallel pre-touch + mapped `cudaHostRegister`.
     /// Safe for both CPU reads and writes; use when SSD offload is enabled.
     Regular,
@@ -108,6 +108,43 @@ pub(crate) enum AllocStrategy {
     /// `mmap(MAP_HUGETLB)` + parallel pre-touch + mapped `cudaHostRegister`.
     /// Requires reserved hugepages.
     HugePages,
+}
+
+/// How the pinned memory pool backing should be allocated.
+///
+/// `Auto` defers the choice to the pool leaf, where the SSD-offload flag is
+/// known, and reproduces the historical derivation:
+/// - SSD enabled  -> `Regular`
+/// - SSD disabled -> `CudaHostAlloc`
+///
+/// `Explicit(strategy)` overrides that derivation. This is the type threaded
+/// from the CLI (`--memory-mode`) through the engine to the pool leaf.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MemoryMode {
+    /// Derive the strategy at the pool leaf from runtime config.
+    #[default]
+    Auto,
+    /// Force a specific strategy, ignoring auto-derivation.
+    Explicit(AllocStrategy),
+}
+
+impl MemoryMode {
+    /// Resolve to a concrete `AllocStrategy`.
+    ///
+    /// `ssd_enabled` is only consulted when `self` is `Auto`; an explicit mode
+    /// is returned unchanged.
+    pub(crate) fn resolve(self, ssd_enabled: bool) -> AllocStrategy {
+        match self {
+            MemoryMode::Explicit(strategy) => strategy,
+            MemoryMode::Auto => {
+                if ssd_enabled {
+                    AllocStrategy::Regular
+                } else {
+                    AllocStrategy::CudaHostAlloc
+                }
+            }
+        }
+    }
 }
 
 /// RAII wrapper for CUDA pinned memory.

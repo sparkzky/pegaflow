@@ -112,7 +112,7 @@ For pools >64 GB, hugepages significantly reduce RDMA memory registration overhe
 # Allocate hugepages (example: 64 GB of 2MB pages)
 echo 32768 > /proc/sys/vm/nr_hugepages
 
-pegaflow-server --pool-size 64gb --use-hugepages --nics mlx5_0 ...
+pegaflow-server --pool-size 64gb --memory-mode hugepages --nics mlx5_0 ...
 ```
 
 ### NUMA affinity
@@ -150,6 +150,6 @@ P2P-related Prometheus metrics (on `:9091/metrics` by default):
 **High RDMA fetch latency**
 
 - Check NUMA affinity in the startup topology log — cross-NUMA transfers add latency.
-- Enable hugepages for large pools (`--use-hugepages`).
+- Enable hugepages for large pools (`--memory-mode hugepages`).
 
 For all P2P issues, `--log-level debug` shows the full handshake and fetch flow.

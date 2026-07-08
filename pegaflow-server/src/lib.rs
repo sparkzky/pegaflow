@@ -26,7 +26,7 @@ use opentelemetry_sdk::metrics::SdkMeterProvider;
 use pegaflow_common::grpc::{
     GRPC_SERVER_HTTP2_KEEPALIVE_INTERVAL, GRPC_SERVER_HTTP2_KEEPALIVE_TIMEOUT,
 };
-use pegaflow_core::PegaEngine;
+use pegaflow_core::{AllocStrategy, MemoryMode, PegaEngine};
 use prometheus::Registry;
 use proto::engine::engine_server::EngineServer;
 use pyo3::{PyErr, Python, types::PyAnyMethods};
@@ -44,6 +44,28 @@ use tikv_jemallocator::Jemalloc;
 #[cfg(not(target_env = "msvc"))]
 #[global_allocator]
 static GLOBAL: Jemalloc = Jemalloc;
+
+/// CLI representation of `--memory-mode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemoryModeArg {
+    Auto,
+    Regular,
+    CudaHostAlloc,
+    HugePages,
+}
+
+/// Parse `--memory-mode` values.
+fn parse_memory_mode(s: &str) -> Result<MemoryModeArg, String> {
+    match s {
+        "auto" => Ok(MemoryModeArg::Auto),
+        "regular" => Ok(MemoryModeArg::Regular),
+        "cuda-host-alloc" => Ok(MemoryModeArg::CudaHostAlloc),
+        "hugepages" => Ok(MemoryModeArg::HugePages),
+        _ => Err(format!(
+            "unknown memory mode '{s}'; expected auto|regular|cuda-host-alloc|hugepages"
+        )),
+    }
+}
 
 #[derive(Parser, Debug)]
 #[command(
@@ -70,8 +92,15 @@ pub struct Cli {
     #[arg(long, value_parser = parse_memory_size)]
     pub hint_value_size: Option<usize>,
 
-    /// Use huge pages for pinned memory pool (faster allocation).
-    /// Requires pre-configured huge pages via /proc/sys/vm/nr_hugepages
+    /// Pinned memory allocation mode: `auto`, `regular`, `cuda-host-alloc`, `hugepages`.
+    ///
+    /// `auto` (default) derives the strategy from the storage config: `regular`
+    /// when SSD offload is enabled, otherwise `cuda-host-alloc`. Explicit modes
+    /// override that derivation.
+    #[arg(long, value_parser = parse_memory_mode)]
+    pub memory_mode: Option<MemoryModeArg>,
+
+    /// [DEPRECATED] Alias for `--memory-mode hugepages`. Use `--memory-mode` instead.
     #[arg(long, default_value_t = false)]
     pub use_hugepages: bool,
 
@@ -485,11 +514,32 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         info!("Value size hint set to {} bytes", hint_value_size);
     }
 
+    // Resolve pinned memory allocation mode, handling the deprecated --use-hugepages alias.
+    if cli.use_hugepages && cli.memory_mode.is_some() {
+        return Err(
+            "--use-hugepages is deprecated and conflicts with --memory-mode; use --memory-mode hugepages"
+                .into(),
+        );
+    }
+    let memory_mode = if cli.use_hugepages {
+        eprintln!("warning: --use-hugepages is deprecated; use --memory-mode hugepages instead");
+        MemoryMode::Explicit(AllocStrategy::HugePages)
+    } else {
+        match cli.memory_mode {
+            Some(MemoryModeArg::Auto) | None => MemoryMode::Auto,
+            Some(MemoryModeArg::Regular) => MemoryMode::Explicit(AllocStrategy::Regular),
+            Some(MemoryModeArg::CudaHostAlloc) => {
+                MemoryMode::Explicit(AllocStrategy::CudaHostAlloc)
+            }
+            Some(MemoryModeArg::HugePages) => MemoryMode::Explicit(AllocStrategy::HugePages),
+        }
+    };
+
     info!(
-        "Creating PegaEngine with pinned memory pool: {:.2} GiB ({} bytes), hugepages={}",
+        "Creating PegaEngine with pinned memory pool: {:.2} GiB ({} bytes), memory_mode={:?}",
         cli.pool_size as f64 / (1024.0 * 1024.0 * 1024.0),
         cli.pool_size,
-        cli.use_hugepages
+        memory_mode
     );
 
     let ssd_cache_config = if cli.ssd_cache_path.is_empty() {
@@ -598,7 +648,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         // Create PegaEngine inside tokio runtime context (needed for SSD cache tokio::spawn)
         let engine = Arc::new(PegaEngine::new_with_config(
             cli.pool_size,
-            cli.use_hugepages,
+            memory_mode,
             storage_config,
         )?);
 

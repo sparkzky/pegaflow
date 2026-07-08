@@ -566,8 +566,8 @@ def pegaflow_transfer_backend(request) -> str:
 
 
 @pytest.fixture(scope="module")
-def pegaflow_use_hugepages(request) -> bool:
-    return request.config.getoption("--pegaflow-use-hugepages")
+def pegaflow_memory_mode(request) -> str:
+    return request.config.getoption("--pegaflow-memory-mode")
 
 
 @pytest.fixture(scope="module")
@@ -631,10 +631,11 @@ def pytest_addoption(parser):
         help="PegaFlow server H2D/D2H transfer backend for E2E tests",
     )
     parser.addoption(
-        "--pegaflow-use-hugepages",
-        action="store_true",
-        default=False,
-        help="Start pegaflow-server with --use-hugepages for E2E tests",
+        "--pegaflow-memory-mode",
+        action="store",
+        default="auto",
+        choices=("auto", "regular", "cuda-host-alloc", "hugepages"),
+        help="Start pegaflow-server with --memory-mode for E2E tests",
     )
     parser.addoption(
         "--pegaflow-pool-size",

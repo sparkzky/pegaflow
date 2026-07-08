@@ -12,7 +12,8 @@ pegaflow-server
 - `--devices`: CUDA device IDs to initialize, comma-separated (default: auto-detect all available GPUs, e.g., `--devices 0,1,2,3`)
 - `--pool-size`: Pinned memory pool size (default: `30gb`, supports: `kb`, `mb`, `gb`, `tb`)
 - `--hint-value-size`: Hint for typical value size to tune cache and allocator (optional, supports: `kb`, `mb`, `gb`, `tb`)
-- `--use-hugepages`: Use huge pages for pinned memory (default: `false`, requires pre-configured `/proc/sys/vm/nr_hugepages`)
+- `--memory-mode`: Pinned memory allocation mode (default: `auto`). Choices: `auto`, `regular`, `cuda-host-alloc`, `hugepages`. `auto` derives from config: `regular` when SSD is enabled, otherwise `cuda-host-alloc`. Explicit modes override. `hugepages` requires pre-configured `/proc/sys/vm/nr_hugepages`
+- `--use-hugepages`: [DEPRECATED] Alias for `--memory-mode hugepages`
 - `--enable-lfu-admission`: Enable TinyLFU cache admission policy (default: plain LRU)
 - `--disable-numa-affinity`: Disable NUMA-aware memory allocation (default: enabled)
 - `--blockwise-alloc`: Allocate each block separately instead of contiguous batch allocation. Reduces memory fragmentation when blocks are freed in different order (default: `false`)

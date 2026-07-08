@@ -20,6 +20,7 @@ use crate::block::{BlockKey, PrefetchStatus, SealedBlock};
 use crate::internode::MetaServerClient;
 use crate::internode::metaserver_client::MetaServerClientConfig;
 use crate::metrics::core_metrics;
+use crate::pinned_mem::MemoryMode;
 use crate::pinned_pool::{PinnedAllocation, PinnedAllocator};
 use pegaflow_common::NumaNode;
 
@@ -109,7 +110,7 @@ pub(crate) struct StorageEngine {
 impl StorageEngine {
     pub(crate) fn new_with_config(
         capacity_bytes: usize,
-        use_hugepages: bool,
+        mode: MemoryMode,
         config: StorageConfig,
         numa_nodes: &[NumaNode],
     ) -> Result<Arc<Self>, String> {
@@ -155,7 +156,7 @@ impl StorageEngine {
                 capacity_bytes,
                 numa_nodes,
                 pool_shards,
-                use_hugepages,
+                mode,
                 ssd_enabled,
                 unit_hint,
             ))
@@ -164,7 +165,7 @@ impl StorageEngine {
             Arc::new(PinnedAllocator::new_global(
                 capacity_bytes,
                 pool_shards,
-                use_hugepages,
+                mode,
                 ssd_enabled,
                 unit_hint,
             ))
@@ -635,7 +636,8 @@ mod tests {
     use super::*;
 
     fn make_engine() -> Arc<StorageEngine> {
-        StorageEngine::new_with_config(1 << 20, false, StorageConfig::default(), &[]).unwrap()
+        StorageEngine::new_with_config(1 << 20, MemoryMode::Auto, StorageConfig::default(), &[])
+            .unwrap()
     }
 
     #[tokio::test]
@@ -672,7 +674,8 @@ mod tests {
         // With a tiny pool, allocation of a huge block should fail fast
         // (not loop forever) thanks to MAX_RECLAIM_ROUNDS.
         let storage =
-            StorageEngine::new_with_config(4096, false, StorageConfig::default(), &[]).unwrap();
+            StorageEngine::new_with_config(4096, MemoryMode::Auto, StorageConfig::default(), &[])
+                .unwrap();
 
         // Try to allocate more than the entire pool
         let result = storage.allocate(NonZeroU64::new(1 << 30).unwrap(), None);

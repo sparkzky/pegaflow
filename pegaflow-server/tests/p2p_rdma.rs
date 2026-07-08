@@ -324,7 +324,8 @@ async fn p2p_rdma_remote_fetch_roundtrip() {
         ..StorageConfig::default()
     };
     let engine_a = Arc::new(
-        PegaEngine::new_with_config(16 << 20, false, config_a).expect("engine A should start"),
+        PegaEngine::new_with_config(16 << 20, MemoryMode::Auto, config_a)
+            .expect("engine A should start"),
     );
 
     // ── 3. Start Engine A gRPC server ──
@@ -403,8 +404,8 @@ async fn p2p_rdma_remote_fetch_roundtrip() {
         rdma_nic_names: Some(vec![ib_device()]),
         ..StorageConfig::default()
     };
-    let engine_b =
-        PegaEngine::new_with_config(16 << 20, false, config_b).expect("engine B should start");
+    let engine_b = PegaEngine::new_with_config(16 << 20, MemoryMode::Auto, config_b)
+        .expect("engine B should start");
 
     let gpu_b = GpuBuffer::alloc(TOTAL_SIZE);
     gpu_b.zero();

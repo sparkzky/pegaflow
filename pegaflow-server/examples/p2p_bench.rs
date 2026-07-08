@@ -63,6 +63,39 @@ enum Model {
     Glm51,
 }
 
+/// CLI representation of `--memory-mode` for the benchmark binary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BenchMemoryMode {
+    Auto,
+    Regular,
+    CudaHostAlloc,
+    HugePages,
+}
+
+/// Parse `--memory-mode` values for the benchmark.
+fn parse_bench_memory_mode(s: &str) -> Result<BenchMemoryMode, String> {
+    match s {
+        "auto" => Ok(BenchMemoryMode::Auto),
+        "regular" => Ok(BenchMemoryMode::Regular),
+        "cuda-host-alloc" => Ok(BenchMemoryMode::CudaHostAlloc),
+        "hugepages" => Ok(BenchMemoryMode::HugePages),
+        _ => Err(format!(
+            "unknown memory mode '{s}'; expected auto|regular|cuda-host-alloc|hugepages"
+        )),
+    }
+}
+
+impl BenchMemoryMode {
+    fn to_core(self) -> MemoryMode {
+        match self {
+            BenchMemoryMode::Auto => MemoryMode::Auto,
+            BenchMemoryMode::Regular => MemoryMode::Explicit(AllocStrategy::Regular),
+            BenchMemoryMode::CudaHostAlloc => MemoryMode::Explicit(AllocStrategy::CudaHostAlloc),
+            BenchMemoryMode::HugePages => MemoryMode::Explicit(AllocStrategy::HugePages),
+        }
+    }
+}
+
 #[derive(Parser)]
 #[command(
     name = "p2p_bench",
@@ -147,9 +180,9 @@ struct Cli {
     #[arg(long, default_value_t = 0)]
     pool_gib: usize,
 
-    /// Allocate the pinned pool with huge pages.
-    #[arg(long)]
-    use_hugepages: bool,
+    /// Pinned memory allocation mode: auto, regular, cuda-host-alloc, hugepages.
+    #[arg(long, value_parser = parse_bench_memory_mode, default_value = "auto")]
+    memory_mode: BenchMemoryMode,
 
     /// Requester: load every fetched block to GPU and verify every byte.
     #[arg(long)]
@@ -496,7 +529,8 @@ async fn run_holder(cli: &Cli, shape: &Shape, pool_bytes: usize) {
         ..StorageConfig::default()
     };
     let engine = Arc::new(
-        PegaEngine::new_with_config(pool_bytes, cli.use_hugepages, config).expect("holder engine"),
+        PegaEngine::new_with_config(pool_bytes, cli.memory_mode.to_core(), config)
+            .expect("holder engine"),
     );
 
     // The bench saves in-process (no gRPC IPC saves), so the registry stays
@@ -605,7 +639,7 @@ async fn run_requester(cli: &Cli, shape: &Shape, pool_bytes: usize) {
         ..StorageConfig::default()
     };
     let engine = Arc::new(
-        PegaEngine::new_with_config(pool_bytes, cli.use_hugepages, config)
+        PegaEngine::new_with_config(pool_bytes, cli.memory_mode.to_core(), config)
             .expect("requester engine"),
     );
     let ranks = register_ranks(&engine, shape, cli.page_first);

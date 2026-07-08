@@ -34,7 +34,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use cudarc::driver::CudaContext;
-use pegaflow_core::{PegaEngine, StorageConfig};
+use pegaflow_core::{MemoryMode, PegaEngine, StorageConfig};
 use pegaflow_server::http_server::start_http_server;
 use pegaflow_server::proto::engine::engine_client::EngineClient;
 use pegaflow_server::proto::engine::engine_server::EngineServer;
@@ -60,7 +60,7 @@ fn build_engine() -> (Arc<PegaEngine>, Arc<CudaContext>) {
     let engine = Arc::new(
         PegaEngine::new_with_config(
             16 << 20,
-            false,
+            MemoryMode::Auto,
             StorageConfig {
                 enable_lfu_admission: false,
                 ..StorageConfig::default()

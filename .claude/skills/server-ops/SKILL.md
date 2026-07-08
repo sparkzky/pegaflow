@@ -32,7 +32,8 @@ uv run python examples/bench_kv_cache.py --model /path/to/model --num-prompts 10
 | `--devices` | auto-detect all | CUDA device IDs, comma-separated |
 | `--pool-size` | `30gb` | Pinned memory pool size |
 | `--hint-value-size` | — | Hint for typical value size to tune cache/allocator |
-| `--use-hugepages` | `false` | Use huge pages (requires `/proc/sys/vm/nr_hugepages`) |
+| `--memory-mode` | `auto` | Pinned memory mode: `auto`/`regular`/`cuda-host-alloc`/`hugepages` |
+| `--use-hugepages` | `false` | [DEPRECATED] Alias for `--memory-mode hugepages` |
 | `--enable-lfu-admission` | `false` | Enable TinyLFU admission (default: plain LRU) |
 | `--disable-numa-affinity` | `false` | Disable NUMA-aware allocation |
 | `--http-addr` | `0.0.0.0:9091` | HTTP server for health check and Prometheus |

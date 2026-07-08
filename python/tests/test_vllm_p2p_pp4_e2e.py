@@ -260,8 +260,9 @@ class PegaServer(ManagedProcess):
                 nics,
             ]
         )
-        if os.environ.get("PEGAFLOW_USE_HUGEPAGES", "0") == "1":
-            cmd.append("--use-hugepages")
+        _memory_mode = os.environ.get("PEGAFLOW_MEMORY_MODE", "auto")
+        if _memory_mode != "auto":
+            cmd.extend(["--memory-mode", _memory_mode])
 
         super().__init__(
             f"pega-{label}",

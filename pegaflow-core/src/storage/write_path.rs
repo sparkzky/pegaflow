@@ -358,8 +358,13 @@ mod tests {
 
     #[tokio::test]
     async fn single_slot_seals_immediately() {
-        let engine =
-            StorageEngine::new_with_config(1 << 20, false, StorageConfig::default(), &[]).unwrap();
+        let engine = StorageEngine::new_with_config(
+            1 << 20,
+            MemoryMode::Auto,
+            StorageConfig::default(),
+            &[],
+        )
+        .unwrap();
         let deps = make_deps(&engine);
         let weak_deps = Arc::downgrade(&deps);
 
@@ -387,8 +392,13 @@ mod tests {
 
     #[tokio::test]
     async fn ordered_multi_slot_batch_seals_immediately() {
-        let engine =
-            StorageEngine::new_with_config(1 << 20, false, StorageConfig::default(), &[]).unwrap();
+        let engine = StorageEngine::new_with_config(
+            1 << 20,
+            MemoryMode::Auto,
+            StorageConfig::default(),
+            &[],
+        )
+        .unwrap();
         let deps = make_deps(&engine);
         let weak_deps = Arc::downgrade(&deps);
 
@@ -422,8 +432,13 @@ mod tests {
 
     #[tokio::test]
     async fn multi_slot_partial_then_complete() {
-        let engine =
-            StorageEngine::new_with_config(1 << 20, false, StorageConfig::default(), &[]).unwrap();
+        let engine = StorageEngine::new_with_config(
+            1 << 20,
+            MemoryMode::Auto,
+            StorageConfig::default(),
+            &[],
+        )
+        .unwrap();
         let deps = make_deps(&engine);
         let weak_deps = Arc::downgrade(&deps);
 
@@ -474,8 +489,13 @@ mod tests {
 
     #[tokio::test]
     async fn duplicate_slot_is_idempotent() {
-        let engine =
-            StorageEngine::new_with_config(1 << 20, false, StorageConfig::default(), &[]).unwrap();
+        let engine = StorageEngine::new_with_config(
+            1 << 20,
+            MemoryMode::Auto,
+            StorageConfig::default(),
+            &[],
+        )
+        .unwrap();
         let deps = make_deps(&engine);
         let weak_deps = Arc::downgrade(&deps);
 
@@ -502,8 +522,13 @@ mod tests {
 
     #[tokio::test]
     async fn slot_count_mismatch_skips_key() {
-        let engine =
-            StorageEngine::new_with_config(1 << 20, false, StorageConfig::default(), &[]).unwrap();
+        let engine = StorageEngine::new_with_config(
+            1 << 20,
+            MemoryMode::Auto,
+            StorageConfig::default(),
+            &[],
+        )
+        .unwrap();
         let deps = make_deps(&engine);
         let weak_deps = Arc::downgrade(&deps);
 
@@ -542,8 +567,13 @@ mod tests {
         // A block saved more times than `total_slots` (e.g. concurrent re-saves
         // of a shared prefix): the first full set seals it; a late duplicate
         // batch must not recreate a partial InflightBlock that never seals.
-        let engine =
-            StorageEngine::new_with_config(1 << 20, false, StorageConfig::default(), &[]).unwrap();
+        let engine = StorageEngine::new_with_config(
+            1 << 20,
+            MemoryMode::Auto,
+            StorageConfig::default(),
+            &[],
+        )
+        .unwrap();
         let deps = make_deps(&engine);
         let weak_deps = Arc::downgrade(&deps);
 
@@ -605,8 +635,13 @@ mod tests {
 
     #[tokio::test]
     async fn send_backing_batches_no_stores_is_noop() {
-        let engine =
-            StorageEngine::new_with_config(1 << 20, false, StorageConfig::default(), &[]).unwrap();
+        let engine = StorageEngine::new_with_config(
+            1 << 20,
+            MemoryMode::Auto,
+            StorageConfig::default(),
+            &[],
+        )
+        .unwrap();
         let deps = make_deps(&engine);
         let weak_deps = Arc::downgrade(&deps);
 

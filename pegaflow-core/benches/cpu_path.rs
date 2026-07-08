@@ -15,7 +15,8 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 use cudarc::driver::{CudaContext, sys};
 use pegaflow_core::sync_state::{LOAD_STATE_ERROR, LOAD_STATE_SUCCESS};
 use pegaflow_core::{
-    LayerSave, LoadState, PegaEngine, PrefetchStatus, QueryLeaseId, StorageConfig, TransferMode,
+    LayerSave, LoadState, MemoryMode, PegaEngine, PrefetchStatus, QueryLeaseId, StorageConfig,
+    TransferMode,
 };
 use tokio::runtime::Runtime;
 
@@ -127,7 +128,8 @@ impl BenchFixture {
             .checked_mul(4)
             .and_then(|size| size.checked_add(64 << 20))
             .expect("pool size overflow");
-        let engine = PegaEngine::new_with_config(pool_size, false, config).expect("engine");
+        let engine =
+            PegaEngine::new_with_config(pool_size, MemoryMode::Auto, config).expect("engine");
 
         engine
             .register_context_layer_batch(
@@ -292,7 +294,7 @@ impl MultiLayerBenchFixture {
             .expect("pool size overflow");
         let engine = PegaEngine::new_with_config(
             pool_size,
-            false,
+            MemoryMode::Auto,
             StorageConfig {
                 enable_lfu_admission: false,
                 hint_value_size_bytes: Some(bytes_per_block),

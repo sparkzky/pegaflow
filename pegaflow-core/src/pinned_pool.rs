@@ -14,7 +14,7 @@ use log::{error, info, warn};
 
 use crate::allocator::{Allocation, ScaledOffsetAllocator};
 use crate::metrics::core_metrics;
-use crate::pinned_mem::PinnedMemory;
+use crate::pinned_mem::{AllocStrategy, MemoryMode, PinnedMemory};
 use pegaflow_common::{NumaNode, run_on_numa};
 
 #[derive(Clone, Copy)]
@@ -142,17 +142,17 @@ impl PinnedMemoryPool {
 
     /// Allocate a new pinned memory pool of `pool_size` bytes.
     ///
+    /// `mode` selects the allocation strategy; `Auto` is resolved here (the
+    /// leaf) using `ssd_enabled` so that explicit modes override auto-derivation.
+    ///
     /// `node` is the target NUMA node for first-touch placement of the backing
     /// region (used by Regular and HugePages strategies). Pass
     /// `NumaNode::UNKNOWN` for placement-agnostic allocation.
     ///
-    /// If `use_hugepages` is true, uses huge pages (requires system config).
-    /// If `ssd_enabled` is true, uses regular pinned memory instead of write-combined,
-    /// because SSD reads back data into CPU memory and write-combined has extremely slow CPU reads.
     /// If `unit_size_hint` is provided, the allocator rounds allocations up to this size.
     fn new(
         pool_size: usize,
-        use_hugepages: bool,
+        mode: MemoryMode,
         ssd_enabled: bool,
         unit_size_hint: Option<NonZeroU64>,
         node: NumaNode,
@@ -162,21 +162,27 @@ impl PinnedMemoryPool {
             "Pinned memory pool size must be greater than zero"
         );
 
-        let backing = if use_hugepages {
-            info!("Allocating pinned memory pool with huge pages on {}", node);
-            PinnedMemory::allocate_hugepages(pool_size, node)
-                .expect("Failed to allocate pinned memory pool with huge pages")
-        } else if ssd_enabled {
-            info!(
-                "Allocating pinned memory pool with regular pages on {} (SSD enabled)",
-                node
-            );
-            PinnedMemory::allocate_regular(pool_size, node)
-                .expect("Failed to allocate regular pinned memory pool")
-        } else {
-            info!("Allocating pinned memory pool with cudaHostAlloc mapped pages");
-            PinnedMemory::allocate_cuda_host_alloc(pool_size)
-                .expect("Failed to allocate mapped pinned memory pool")
+        let strategy = mode.resolve(ssd_enabled);
+
+        let backing = match strategy {
+            AllocStrategy::HugePages => {
+                info!("Allocating pinned memory pool with huge pages on {}", node);
+                PinnedMemory::allocate_hugepages(pool_size, node)
+                    .expect("Failed to allocate pinned memory pool with huge pages")
+            }
+            AllocStrategy::Regular => {
+                info!(
+                    "Allocating pinned memory pool with regular pages on {} (SSD enabled)",
+                    node
+                );
+                PinnedMemory::allocate_regular(pool_size, node)
+                    .expect("Failed to allocate regular pinned memory pool")
+            }
+            AllocStrategy::CudaHostAlloc => {
+                info!("Allocating pinned memory pool with cudaHostAlloc mapped pages");
+                PinnedMemory::allocate_cuda_host_alloc(pool_size)
+                    .expect("Failed to allocate mapped pinned memory pool")
+            }
         };
 
         let actual_size = backing.size() as u64;
@@ -361,7 +367,7 @@ impl ShardedPinnedPool {
     fn new(
         total_capacity: usize,
         num_shards: usize,
-        use_hugepages: bool,
+        mode: MemoryMode,
         ssd_enabled: bool,
         unit_size_hint: Option<NonZeroU64>,
         node: NumaNode,
@@ -383,7 +389,7 @@ impl ShardedPinnedPool {
             .map(|_| {
                 Arc::new(PinnedMemoryPool::new(
                     per_shard,
-                    use_hugepages,
+                    mode,
                     ssd_enabled,
                     unit_size_hint,
                     node,
@@ -472,7 +478,7 @@ impl NumaAwarePinnedPools {
     /// # Arguments
     /// * `total_capacity` - Total memory to allocate across all NUMA nodes
     /// * `numa_nodes` - List of NUMA nodes to create pools for
-    /// * `use_hugepages` - Whether to use huge pages for allocation
+    /// * `mode` - Pinned memory allocation mode (auto/explicit)
     /// * `unit_size_hint` - Optional hint for allocator unit size
     ///
     /// # Behavior
@@ -487,7 +493,7 @@ impl NumaAwarePinnedPools {
         total_capacity: usize,
         numa_nodes: &[NumaNode],
         num_shards: usize,
-        use_hugepages: bool,
+        mode: MemoryMode,
         ssd_enabled: bool,
         unit_size_hint: Option<NonZeroU64>,
     ) -> Self {
@@ -524,7 +530,7 @@ impl NumaAwarePinnedPools {
                 ShardedPinnedPool::new(
                     per_node_capacity,
                     num_shards,
-                    use_hugepages,
+                    mode,
                     ssd_enabled,
                     hint,
                     target_node,
@@ -625,14 +631,14 @@ impl PinnedAllocator {
     pub(crate) fn new_global(
         capacity: usize,
         num_shards: usize,
-        use_hugepages: bool,
+        mode: MemoryMode,
         ssd_enabled: bool,
         unit_hint: Option<NonZeroU64>,
     ) -> Self {
         Self::Global(ShardedPinnedPool::new(
             capacity,
             num_shards,
-            use_hugepages,
+            mode,
             ssd_enabled,
             unit_hint,
             NumaNode::UNKNOWN,
@@ -646,7 +652,7 @@ impl PinnedAllocator {
         capacity: usize,
         numa_nodes: &[NumaNode],
         num_shards: usize,
-        use_hugepages: bool,
+        mode: MemoryMode,
         ssd_enabled: bool,
         unit_hint: Option<NonZeroU64>,
     ) -> Self {
@@ -654,13 +660,13 @@ impl PinnedAllocator {
             warn!(
                 "NUMA allocator requested but no nodes provided, falling back to global allocator"
             );
-            return Self::new_global(capacity, num_shards, use_hugepages, ssd_enabled, unit_hint);
+            return Self::new_global(capacity, num_shards, mode, ssd_enabled, unit_hint);
         }
         Self::Numa(NumaAwarePinnedPools::new(
             capacity,
             numa_nodes,
             num_shards,
-            use_hugepages,
+            mode,
             ssd_enabled,
             unit_hint,
         ))
@@ -731,7 +737,7 @@ mod tests {
             ShardedPinnedPool::new(
                 4096,
                 1,
-                false,
+                MemoryMode::Auto,
                 false,
                 NonZeroU64::new(512),
                 NumaNode::UNKNOWN,
@@ -742,7 +748,7 @@ mod tests {
             ShardedPinnedPool::new(
                 4096,
                 1,
-                false,
+                MemoryMode::Auto,
                 false,
                 NonZeroU64::new(512),
                 NumaNode::UNKNOWN,
@@ -779,7 +785,7 @@ mod tests {
             ShardedPinnedPool::new(
                 4096,
                 1,
-                false,
+                MemoryMode::Auto,
                 false,
                 NonZeroU64::new(512),
                 NumaNode::UNKNOWN,

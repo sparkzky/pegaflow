@@ -229,14 +229,14 @@ class TestE2ECorrectness:
     def pegaflow_server(
         self,
         log_dir: Path,
-        pegaflow_use_hugepages: bool,
+        pegaflow_memory_mode: str,
         pegaflow_pool_size: str,
     ):
         """Auto-start pegaflow-server with prometheus metrics."""
         with PegaFlowServer(
             log_file=log_dir / "pegaflow-server.log",
             pool_size=pegaflow_pool_size,
-            use_hugepages=pegaflow_use_hugepages,
+            memory_mode=pegaflow_memory_mode,
         ) as server:
             yield server
 

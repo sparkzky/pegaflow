@@ -45,6 +45,7 @@ use layout::KVCacheLayout;
 pub use lease::QueryLeaseId;
 pub use pegaflow_common::NumaNode;
 use pegaflow_common::NumaTopology;
+pub use pinned_mem::{AllocStrategy, MemoryMode};
 pub use pinned_pool::PinnedAllocation;
 pub use seal_offload::SlotMeta;
 pub use storage::{DEFAULT_RDMA_QPS_PER_PEER, MemoryCacheCleanupStats, StorageConfig};
@@ -133,11 +134,15 @@ pub struct PegaEngine {
 impl PegaEngine {
     /// Create an engine with full custom configuration.
     ///
+    /// `mode` selects the pinned-memory allocation strategy. `MemoryMode::Auto`
+    /// derives the strategy from the storage config (SSD-aware); an explicit
+    /// mode overrides that derivation.
+    ///
     /// If `storage_config.enable_numa_affinity` is true and the system has multiple
     /// NUMA nodes, per-node pinned memory pools are created for optimal bandwidth.
     pub fn new_with_config(
         pool_size: usize,
-        use_hugepages: bool,
+        mode: MemoryMode,
         storage_config: storage::StorageConfig,
     ) -> Result<Self, EngineError> {
         let topology = Arc::new(NumaTopology::detect());
@@ -164,7 +169,7 @@ impl PegaEngine {
             vec![]
         };
 
-        let storage = StorageEngine::new_with_config(pool_size, use_hugepages, config, &numa_nodes)
+        let storage = StorageEngine::new_with_config(pool_size, mode, config, &numa_nodes)
             .map_err(EngineError::Storage)?;
 
         Ok(PegaEngine {
@@ -907,7 +912,7 @@ mod tests {
             ..storage::StorageConfig::default()
         };
 
-        let err = match PegaEngine::new_with_config(1 << 20, false, config) {
+        let err = match PegaEngine::new_with_config(1 << 20, MemoryMode::Auto, config) {
             Ok(_) => panic!("engine startup must fail when RDMA NIC init fails"),
             Err(err) => err.to_string(),
         };
@@ -924,7 +929,7 @@ mod tests {
             ..storage::StorageConfig::default()
         };
 
-        let engine = PegaEngine::new_with_config(1 << 20, false, config)
+        let engine = PegaEngine::new_with_config(1 << 20, MemoryMode::Auto, config)
             .expect("no-RDMA build should ignore RDMA NIC config");
 
         assert!(!engine.has_rdma_transport());
@@ -933,8 +938,12 @@ mod tests {
     #[cfg(not(feature = "rdma"))]
     #[test]
     fn rdma_handshake_reports_missing_feature() {
-        let engine = PegaEngine::new_with_config(1 << 20, false, storage::StorageConfig::default())
-            .expect("engine should start without RDMA");
+        let engine = PegaEngine::new_with_config(
+            1 << 20,
+            MemoryMode::Auto,
+            storage::StorageConfig::default(),
+        )
+        .expect("engine should start without RDMA");
 
         let err = engine
             .rdma_accept_handshake("127.0.0.1:50055", b"client-handshake")
